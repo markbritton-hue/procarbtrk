@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Protein & Carb Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3350;
+      --accent-p: #6c63ff;
+      --accent-c: #ff6b6b;
+      --text: #e8eaf6;
+      --muted: #7b80a0;
+      --success: #4caf7d;
+      --radius: 12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 24px;
+    }
+
+    .container { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Date nav */
+    .date-nav {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 16px;
+    }
+    .date-nav button {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; width: 36px; height: 36px;
+      font-size: 1.1rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    .date-nav button:hover { background: var(--border); }
+    .date-nav .date-label { font-weight: 600; font-size: 1rem; }
+    .date-nav .today-btn { width: auto; padding: 0 12px; font-size: 0.75rem; color: var(--muted); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .card-title {
+      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 1px; color: var(--muted); margin-bottom: 12px;
+    }
+
+    /* Progress */
+    .macros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .macro-block { display: flex; flex-direction: column; gap: 6px; }
+    .macro-header { display: flex; justify-content: space-between; align-items: baseline; }
+    .macro-name { font-size: 0.85rem; font-weight: 600; }
+    .macro-name.protein { color: var(--accent-p); }
+    .macro-name.carbs { color: var(--accent-c); }
+    .macro-values { font-size: 0.8rem; color: var(--muted); }
+    .progress-bar { height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+    .progress-fill.protein { background: var(--accent-p); }
+    .progress-fill.carbs { background: var(--accent-c); }
+    .progress-fill.over { background: var(--accent-c) !important; }
+    .macro-pct { font-size: 0.75rem; color: var(--muted); text-align: right; }
+
+    /* Goals */
+    .goals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .input-group { display: flex; flex-direction: column; gap: 4px; }
+    .input-group label { font-size: 0.75rem; color: var(--muted); }
+    .input-group input, .input-group select {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 10px;
+      font-size: 0.9rem; outline: none; width: 100%;
+      transition: border-color 0.15s;
+    }
+    .input-group input:focus, .input-group select:focus { border-color: var(--accent-p); }
+    .input-group select option { background: var(--surface2); }
+
+    /* Log food form */
+    .entry-form { display: flex; flex-direction: column; gap: 10px; }
+    .amount-row { display: grid; grid-template-columns: 1fr 90px; gap: 8px; }
+
+    /* Autocomplete wrapper */
+    .autocomplete-wrap { position: relative; }
+    .autocomplete-wrap input.has-selection {
+      border-color: var(--success);
+      background: rgba(76,175,125,0.07);
+    }
+    .autocomplete-wrap .clear-btn {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; color: var(--muted); cursor: pointer;
+      font-size: 1rem; line-height: 1; padding: 2px 4px;
+      display: none;
+    }
+    .autocomplete-wrap .clear-btn:hover { color: var(--accent-c); }
+    .autocomplete-wrap.selected .clear-btn { display: block; }
+
+    /* Dropdown */
+    .dropdown {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 100;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      max-height: 260px; overflow-y: auto;
+    }
+    .dropdown-item {
+      padding: 10px 14px; cursor: pointer; transition: background 0.1s;
+      border-bottom: 1px solid var(--border);
+    }
+    .dropdown-item:last-child { border-bottom: none; }
+    .dropdown-item:hover, .dropdown-item.active { background: var(--surface2); }
+    .dropdown-item .item-name { font-size: 0.88rem; font-weight: 500; line-height: 1.3; }
+    .dropdown-item .item-meta { font-size: 0.73rem; color: var(--muted); margin-top: 2px; }
+    .dropdown-msg {
+      padding: 12px 14px; font-size: 0.82rem; color: var(--muted); text-align: center;
+    }
+
+    /* Buttons */
+    .btn {
+      padding: 9px 18px; border-radius: 8px; border: none; font-size: 0.85rem;
+      font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent-p); color: #fff; }
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+    .btn-sm { padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; border: none; cursor: pointer; font-weight: 500; }
+    .btn-delete { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-delete:hover { color: var(--accent-c); border-color: var(--accent-c); }
+    .btn-confirm { background: var(--success); color: #fff; }
+    .btn-confirm:hover { opacity: 0.88; }
+    .btn-cancel { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-cancel:hover { color: var(--text); }
+
+    /* Preview card */
+    .preview-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .preview-card .p-name { font-size: 0.9rem; font-weight: 600; }
+    .preview-card .p-sub { font-size: 0.75rem; color: var(--muted); }
+    .preview-macros { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .preview-actions { display: flex; gap: 8px; }
+    .macro-pill {
+      font-size: 0.75rem; font-weight: 600; padding: 3px 10px;
+      border-radius: 99px; white-space: nowrap;
+    }
+    .pill-p { background: rgba(108,99,255,0.18); color: var(--accent-p); }
+    .pill-c { background: rgba(255,107,107,0.18); color: var(--accent-c); }
+
+    /* Status */
+    .status-msg { font-size: 0.8rem; padding: 8px 10px; border-radius: 6px; text-align: center; }
+    .status-error { color: var(--accent-c); background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.2); }
+
+    /* Log */
+    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .log-empty { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 24px 0; }
+    .log-item {
+      display: grid; grid-template-columns: 1fr auto auto auto;
+      align-items: center; gap: 10px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px;
+    }
+    .log-item .food-name {
+      font-size: 0.88rem; font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .toggle-link {
+      background: none; border: none; color: var(--muted); cursor: pointer;
+      font-size: 0.8rem; text-decoration: underline; padding: 0;
+    }
+    .toggle-link:hover { color: var(--text); }
+
+    .api-notice { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+    .api-notice a { color: var(--accent-p); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Protein &amp; Carb Tracker</h1>
+
+  <!-- Date nav -->
+  <div class="date-nav">
+    <button id="prevDay">&#8249;</button>
+    <span class="date-label" id="dateLabel"></span>
+    <button class="today-btn" id="todayBtn">Today</button>
+    <button id="nextDay">&#8250;</button>
+  </div>
+
+  <!-- Progress -->
+  <div class="card">
+    <div class="card-title">Progress</div>
+    <div class="macros">
+      <div class="macro-block">
+        <div class="macro-header">
+          <span class="macro-name protein">Protein</span>
+          <span class="macro-values" id="proteinVals">0 / 0g</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill protein" id="proteinBar" style="width:0%"></div></div>
+        <div class="macro-pct" id="proteinPct">0%</div>
+      </div>
+      <div class="macro-block">
+        <div class="macro-header">
+          <span class="macro-name carbs">Carbs</span>
+          <span class="macro-values" id="carbsVals">0 / 0g</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill carbs" id="carbsBar" style="width:0%"></div></div>
+        <div class="macro-pct" id="carbsPct">0%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Goals -->
+  <div class="card">
+    <div class="card-title">
+      Daily Goals &nbsp;
+      <button class="toggle-link" id="goalsToggle">edit</button>
+    </div>
+    <div id="goalsForm" class="goals-grid hidden">
+      <div class="input-group">
+        <label for="goalProtein">Protein goal (g)</label>
+        <input type="number" id="goalProtein" min="0" placeholder="e.g. 150" />
+      </div>
+      <div class="input-group">
+        <label for="goalCarbs">Carbs goal (g)</label>
+        <input type="number" id="goalCarbs" min="0" placeholder="e.g. 200" />
+      </div>
+    </div>
+    <div id="goalsDisplay" style="font-size:0.88rem;color:var(--muted)">
+      Protein: <strong id="goalPDisplay" style="color:var(--accent-p)">--</strong>g &nbsp;|&nbsp;
+      Carbs: <strong id="goalCDisplay" style="color:var(--accent-c)">--</strong>g
+    </div>
+  </div>
+
+  <!-- Log Food -->
+  <div class="card">
+    <div class="card-title">Log Food</div>
+    <div class="entry-form">
+
+      <!-- Food search autocomplete -->
+      <div class="input-group">
+        <label for="foodSearch">Search food</label>
+        <div class="autocomplete-wrap" id="acWrap">
+          <input type="text" id="foodSearch" placeholder="Start typing a food…" autocomplete="off" />
+          <button class="clear-btn" id="clearFood" tabindex="-1" title="Clear">&#x2715;</button>
+          <div class="dropdown hidden" id="dropdown"></div>
+        </div>
+      </div>
+
+      <!-- Amount + unit (shown after food is selected) -->
+      <div id="amountRow" class="amount-row hidden">
+        <div class="input-group">
+          <label for="foodAmount">Amount</label>
+          <input type="number" id="foodAmount" min="0" step="0.1" placeholder="e.g. 6" />
+        </div>
+        <div class="input-group">
+          <label for="foodUnit">Unit</label>
+          <select id="foodUnit">
+            <option value="oz">oz</option>
+            <option value="g">g</option>
+            <option value="lb">lb</option>
+            <option value="cup">cup</option>
+            <option value="tbsp">tbsp</option>
+            <option value="tsp">tsp</option>
+            <option value="serving">serving</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary hidden" id="addBtn">Add to Log</button>
+
+      <!-- Error -->
+      <div id="statusMsg" class="status-msg hidden"></div>
+
+      <!-- Preview -->
+      <div id="previewCard" class="preview-card hidden">
+        <div class="p-name" id="previewName"></div>
+        <div class="p-sub" id="previewSub"></div>
+        <div class="preview-macros">
+          <span class="macro-pill pill-p" id="previewProtein"></span>
+          <span class="macro-pill pill-c" id="previewCarbs"></span>
+        </div>
+        <div class="preview-actions">
+          <button class="btn btn-sm btn-confirm" id="confirmBtn">Confirm &amp; Add</button>
+          <button class="btn btn-sm btn-cancel" id="cancelBtn">Cancel</button>
+        </div>
+      </div>
+
+      <p class="api-notice">
+        Data: USDA FoodData Central &nbsp;·&nbsp;
+        <button class="toggle-link" id="apiKeyToggle">set API key</button>
+      </p>
+      <div id="apiKeyForm" class="hidden" style="margin-top:4px">
+        <div class="input-group">
+          <label for="apiKeyInput">USDA API Key (free at fdc.nal.usda.gov)</label>
+          <input type="text" id="apiKeyInput" placeholder="Paste key — blank = DEMO_KEY (30 req/hr)" />
+        </div>
+        <button class="btn btn-sm btn-confirm" id="saveApiKey" style="margin-top:8px">Save</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="card-title">Log</div>
+    <div class="log-list" id="logList"></div>
+  </div>
+</div>
+
+<script>
+// ── Storage ──────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'pct_data';
+function loadData() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; } }
+function saveData(d) { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+
+let data = loadData();
+if (!data.goals) data.goals = { protein: 150, carbs: 200 };
+if (!data.days)  data.days  = {};
+if (!data.apiKey) data.apiKey = 'DEMO_KEY';
+
+// ── Date helpers ─────────────────────────────────────────────────────────────
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function pad(n) { return String(n).padStart(2,'0'); }
+function offsetDate(str, days) {
+  const [y,m,d] = str.split('-').map(Number);
+  const dt = new Date(y, m-1, d+days);
+  return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+}
+function formatDate(str) {
+  const [y,m,d] = str.split('-').map(Number);
+  const dt = new Date(y, m-1, d);
+  const today = todayStr(), yest = offsetDate(today,-1);
+  const opts = { weekday:'long', month:'short', day:'numeric' };
+  if (str === today) return 'Today — ' + dt.toLocaleDateString('en-US', opts);
+  if (str === yest)  return 'Yesterday — ' + dt.toLocaleDateString('en-US', opts);
+  return dt.toLocaleDateString('en-US', { ...opts, year:'numeric' });
+}
+
+let currentDate = todayStr();
+
+// ── Unit → grams ─────────────────────────────────────────────────────────────
+const UNIT_G = { oz:28.3495, g:1, lb:453.592, cup:240, tbsp:15, tsp:5, serving:null };
+function toGrams(amount, unit) {
+  const f = UNIT_G[unit];
+  return f === null ? null : amount * f;
+}
+
+// ── USDA API ──────────────────────────────────────────────────────────────────
+async function apiSearch(query) {
+  const key = data.apiKey || 'DEMO_KEY';
+  const r = await fetch(
+    `https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=8&api_key=${encodeURIComponent(key)}`
+  );
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).foods || [];
+}
+
+async function apiDetail(fdcId) {
+  const key = data.apiKey || 'DEMO_KEY';
+  const r = await fetch(
+    `https://api.nal.usda.gov/fdc/v1/food/${fdcId}?api_key=${encodeURIComponent(key)}`
+  );
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function extractNutrients(nutrients) {
+  let protein = 0, carbs = 0;
+  for (const n of nutrients) {
+    const num = String(n.nutrientNumber || (n.nutrient && n.nutrient.number) || '');
+    const name = (n.nutrientName || (n.nutrient && n.nutrient.name) || '').toLowerCase();
+    const val = n.value ?? n.amount ?? 0;
+    if (num === '203' || name.startsWith('protein')) protein = val;
+    if (num === '205' || name.includes('carbohydrate, by difference')) carbs = val;
+  }
+  return { protein, carbs };
+}
+
+function scaleNutrients(per100g, grams) {
+  return {
+    protein: Math.round(per100g.protein * grams / 100 * 10) / 10,
+    carbs:   Math.round(per100g.carbs   * grams / 100 * 10) / 10,
+  };
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let selectedFood = null;   // food object from USDA search
+let pendingEntry = null;   // computed entry ready to confirm
+let debounceTimer = null;
+let activeIdx = -1;
+let lastResults = [];
+
+// ── DOM ───────────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const dateLabel   = $('dateLabel');
+const prevDayBtn  = $('prevDay');
+const nextDayBtn  = $('nextDay');
+const todayBtn    = $('todayBtn');
+const proteinVals = $('proteinVals'); const carbsVals = $('carbsVals');
+const proteinBar  = $('proteinBar');  const carbsBar  = $('carbsBar');
+const proteinPct  = $('proteinPct');  const carbsPct  = $('carbsPct');
+const goalsToggle = $('goalsToggle'); const goalsForm = $('goalsForm');
+const goalsDisplay= $('goalsDisplay');
+const goalProteinInput = $('goalProtein'); const goalCarbsInput = $('goalCarbs');
+const goalPDisplay = $('goalPDisplay');    const goalCDisplay   = $('goalCDisplay');
+const foodSearch  = $('foodSearch');
+const acWrap      = $('acWrap');
+const clearFoodBtn= $('clearFood');
+const dropdown    = $('dropdown');
+const amountRow   = $('amountRow');
+const foodAmount  = $('foodAmount');
+const foodUnit    = $('foodUnit');
+const addBtn      = $('addBtn');
+const statusMsg   = $('statusMsg');
+const previewCard = $('previewCard');
+const previewName = $('previewName');
+const previewSub  = $('previewSub');
+const previewProtein = $('previewProtein');
+const previewCarbs   = $('previewCarbs');
+const confirmBtn  = $('confirmBtn');
+const cancelBtn   = $('cancelBtn');
+const logList     = $('logList');
+const apiKeyToggle= $('apiKeyToggle');
+const apiKeyForm  = $('apiKeyForm');
+const apiKeyInput = $('apiKeyInput');
+const saveApiKeyBtn=$('saveApiKey');
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function render() {
+  dateLabel.textContent = formatDate(currentDate);
+  todayBtn.style.display = currentDate === todayStr() ? 'none' : 'flex';
+
+  goalPDisplay.textContent = data.goals.protein;
+  goalCDisplay.textContent = data.goals.carbs;
+  goalProteinInput.value   = data.goals.protein;
+  goalCarbsInput.value     = data.goals.carbs;
+
+  const entries = data.days[currentDate] || [];
+  const totP = Math.round(entries.reduce((s,e) => s+(e.protein||0), 0)*10)/10;
+  const totC = Math.round(entries.reduce((s,e) => s+(e.carbs||0),   0)*10)/10;
+  const gP = data.goals.protein || 1, gC = data.goals.carbs || 1;
+  const pctP = Math.round(totP/gP*100), pctC = Math.round(totC/gC*100);
+
+  proteinVals.textContent = `${totP}g / ${data.goals.protein}g`;
+  carbsVals.textContent   = `${totC}g / ${data.goals.carbs}g`;
+  proteinBar.style.width  = Math.min(pctP,100)+'%';
+  carbsBar.style.width    = Math.min(pctC,100)+'%';
+  proteinBar.classList.toggle('over', pctP>100);
+  carbsBar.classList.toggle('over',   pctC>100);
+  proteinPct.textContent  = pctP+'%';
+  carbsPct.textContent    = pctC+'%';
+
+  if (entries.length === 0) {
+    logList.innerHTML = '<div class="log-empty">No entries for this day.</div>';
+  } else {
+    logList.innerHTML = entries.map(e => `
+      <div class="log-item">
+        <span class="food-name" title="${esc(e.name)}">${esc(e.name)}</span>
+        <span class="macro-pill pill-p">${e.protein}g P</span>
+        <span class="macro-pill pill-c">${e.carbs}g C</span>
+        <button class="btn btn-sm btn-delete" onclick="deleteEntry('${e.id}')">&#x2715;</button>
+      </div>
+    `).join('');
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Autocomplete ──────────────────────────────────────────────────────────────
+function showDropdown(foods, loading) {
+  activeIdx = -1;
+  dropdown.classList.remove('hidden');
+
+  if (loading) {
+    dropdown.innerHTML = '<div class="dropdown-msg">Searching…</div>';
+    return;
+  }
+  if (!foods || foods.length === 0) {
+    dropdown.innerHTML = '<div class="dropdown-msg">No results found.</div>';
+    return;
+  }
+
+  lastResults = foods;
+  dropdown.innerHTML = foods.map((f, i) => {
+    const brand = f.brandOwner || f.foodCategory || '';
+    return `
+      <div class="dropdown-item" data-idx="${i}">
+        <div class="item-name">${esc(f.description)}</div>
+        ${brand ? `<div class="item-meta">${esc(brand)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  dropdown.querySelectorAll('.dropdown-item').forEach(el => {
+    el.addEventListener('mousedown', e => {
+      e.preventDefault(); // prevent blur from firing first
+      pickFood(lastResults[parseInt(el.dataset.idx, 10)]);
+    });
+  });
+}
+
+function hideDropdown() {
+  dropdown.classList.add('hidden');
+  dropdown.innerHTML = '';
+  activeIdx = -1;
+}
+
+function pickFood(food) {
+  selectedFood = food;
+  foodSearch.value = food.description;
+  acWrap.classList.add('selected');
+  foodSearch.classList.add('has-selection');
+  hideDropdown();
+  amountRow.classList.remove('hidden');
+  addBtn.classList.remove('hidden');
+  hideStatus();
+  hidePreview();
+  foodAmount.focus();
+}
+
+function clearSelection() {
+  selectedFood = null;
+  pendingEntry = null;
+  foodSearch.value = '';
+  foodSearch.classList.remove('has-selection');
+  acWrap.classList.remove('selected');
+  amountRow.classList.add('hidden');
+  addBtn.classList.add('hidden');
+  hideDropdown();
+  hideStatus();
+  hidePreview();
+  foodSearch.focus();
+}
+
+// Keyboard nav in dropdown
+foodSearch.addEventListener('keydown', e => {
+  const items = dropdown.querySelectorAll('.dropdown-item');
+  if (dropdown.classList.contains('hidden') || items.length === 0) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    activeIdx = Math.min(activeIdx+1, items.length-1);
+    items.forEach((el,i) => el.classList.toggle('active', i===activeIdx));
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    activeIdx = Math.max(activeIdx-1, 0);
+    items.forEach((el,i) => el.classList.toggle('active', i===activeIdx));
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (activeIdx >= 0) pickFood(lastResults[activeIdx]);
+  } else if (e.key === 'Escape') {
+    hideDropdown();
+  }
+});
+
+foodSearch.addEventListener('input', () => {
+  const q = foodSearch.value.trim();
+
+  // If user edits after selecting, clear selection
+  if (selectedFood && foodSearch.value !== selectedFood.description) {
+    clearSelection();
+    foodSearch.value = q; // restore what they typed
+  }
+
+  if (q.length < 2) { hideDropdown(); return; }
+
+  clearTimeout(debounceTimer);
+  showDropdown(null, true); // show "Searching…" immediately
+
+  debounceTimer = setTimeout(async () => {
+    try {
+      const foods = await apiSearch(q);
+      if (foodSearch.value.trim() === q) { // still same query
+        showDropdown(foods, false);
+      }
+    } catch (err) {
+      const msg = String(err.message).includes('429') || String(err.message).includes('403')
+        ? 'Rate limit hit — wait a minute or set a free API key below.'
+        : 'Search failed. Check your connection.';
+      dropdown.innerHTML = `<div class="dropdown-msg" style="color:var(--accent-c)">${esc(msg)}</div>`;
+    }
+  }, 350);
+});
+
+foodSearch.addEventListener('blur', () => {
+  // small delay so mousedown on item fires first
+  setTimeout(hideDropdown, 150);
+});
+
+clearFoodBtn.addEventListener('click', clearSelection);
+
+// ── Add button ────────────────────────────────────────────────────────────────
+addBtn.addEventListener('click', async () => {
+  if (!selectedFood) return;
+  const amount = parseFloat(foodAmount.value);
+  if (isNaN(amount) || amount <= 0) { foodAmount.focus(); return; }
+
+  const unit = foodUnit.value;
+  const grams = toGrams(amount, unit);
+  const amountLabel = `${amount} ${unit}`;
+
+  hideStatus();
+  hidePreview();
+  addBtn.disabled = true;
+  addBtn.textContent = 'Looking up…';
+
+  try {
+    const per100g = extractNutrients(selectedFood.foodNutrients || []);
+    let finalGrams = grams;
+
+    // "serving" unit or nutrients not in search result → fetch detail
+    if (grams === null || (per100g.protein === 0 && per100g.carbs === 0)) {
+      const detail = await apiDetail(selectedFood.fdcId);
+      const detailNutrients = extractNutrients(detail.foodNutrients || []);
+      Object.assign(per100g, detailNutrients);
+      if (grams === null) {
+        // Use USDA serving size if available
+        if (detail.servingSize) {
+          const u = (detail.servingSizeUnit || 'g').toLowerCase();
+          finalGrams = u === 'g' ? detail.servingSize : detail.servingSize * 28.3495;
+        } else {
+          finalGrams = 100;
+        }
+      }
+    }
+
+    const scaled = scaleNutrients(per100g, finalGrams);
+    const brand = selectedFood.brandOwner ? ` · ${selectedFood.brandOwner}` : '';
+
+    pendingEntry = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+      name: `${selectedFood.description} (${amountLabel})`,
+      protein: scaled.protein,
+      carbs: scaled.carbs,
+    };
+
+    previewName.textContent    = selectedFood.description;
+    previewSub.textContent     = `${amountLabel} · ${Math.round(finalGrams)}g${brand}`;
+    previewProtein.textContent = `${scaled.protein}g Protein`;
+    previewCarbs.textContent   = `${scaled.carbs}g Carbs`;
+    previewCard.classList.remove('hidden');
+  } catch (err) {
+    showStatus('Failed to load nutrition info. Try again.');
+  } finally {
+    addBtn.disabled = false;
+    addBtn.textContent = 'Add to Log';
+  }
+});
+
+foodAmount.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
+
+// ── Preview confirm / cancel ──────────────────────────────────────────────────
+confirmBtn.addEventListener('click', () => {
+  if (!pendingEntry) return;
+  if (!data.days[currentDate]) data.days[currentDate] = [];
+  data.days[currentDate].push(pendingEntry);
+  saveData(data);
+  clearSelection();
+  foodAmount.value = '';
+  render();
+});
+
+cancelBtn.addEventListener('click', () => {
+  hidePreview();
+  pendingEntry = null;
+});
+
+function hidePreview() { previewCard.classList.add('hidden'); }
+function showStatus(msg) {
+  statusMsg.textContent = msg;
+  statusMsg.className = 'status-msg status-error';
+  statusMsg.classList.remove('hidden');
+}
+function hideStatus() { statusMsg.classList.add('hidden'); }
+
+// ── Goals ─────────────────────────────────────────────────────────────────────
+goalsToggle.addEventListener('click', () => {
+  const open = !goalsForm.classList.contains('hidden');
+  if (open) {
+    const p = parseInt(goalProteinInput.value, 10);
+    const c = parseInt(goalCarbsInput.value, 10);
+    if (!isNaN(p) && p >= 0) data.goals.protein = p;
+    if (!isNaN(c) && c >= 0) data.goals.carbs   = c;
+    saveData(data);
+    goalsForm.classList.add('hidden');
+    goalsDisplay.classList.remove('hidden');
+    goalsToggle.textContent = 'edit';
+  } else {
+    goalsForm.classList.remove('hidden');
+    goalsDisplay.classList.add('hidden');
+    goalsToggle.textContent = 'save';
+  }
+  render();
+});
+
+// ── API key ───────────────────────────────────────────────────────────────────
+apiKeyToggle.addEventListener('click', () => {
+  const open = !apiKeyForm.classList.contains('hidden');
+  apiKeyForm.classList.toggle('hidden', open);
+  if (!open) apiKeyInput.value = data.apiKey === 'DEMO_KEY' ? '' : data.apiKey;
+});
+saveApiKeyBtn.addEventListener('click', () => {
+  data.apiKey = apiKeyInput.value.trim() || 'DEMO_KEY';
+  saveData(data);
+  apiKeyForm.classList.add('hidden');
+});
+
+// ── Date nav ──────────────────────────────────────────────────────────────────
+prevDayBtn.addEventListener('click', () => { currentDate = offsetDate(currentDate,-1); render(); });
+nextDayBtn.addEventListener('click', () => { currentDate = offsetDate(currentDate, 1); render(); });
+todayBtn.addEventListener('click',   () => { currentDate = todayStr(); render(); });
+
+// ── Delete ────────────────────────────────────────────────────────────────────
+function deleteEntry(id) {
+  if (!data.days[currentDate]) return;
+  data.days[currentDate] = data.days[currentDate].filter(e => e.id !== id);
+  saveData(data);
+  render();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
